@@ -31,6 +31,14 @@ python pipeline.py --input data/sample_transactions.csv --output-dir output
 
 The sample contains two valid and two invalid rows. The command creates `output/processed_transactions.csv` and `output/rejected_transactions.csv`. Generated files are ignored by Git.
 
+Example terminal output:
+
+```text
+Pipeline complete: 2 accepted, 2 rejected.
+```
+
+A row with an invalid email or amount is written to the rejected file with a reason so it can be reviewed separately.
+
 ## Project structure
 
 ```text
