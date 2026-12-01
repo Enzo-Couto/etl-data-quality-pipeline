@@ -1,0 +1,5 @@
+transaction_id,email,amount,currency,created_at
+tx-1001, ANA@EXAMPLE.COM ,125.50,brl,2026-01-10T09:30:00Z
+tx-1002,bruno@example.com,79.9,BRL,2026-01-10T10:15:00Z
+tx-1003,invalid-email,not-a-number,brl,2026-01-10T11:00:00Z
+tx-1004,carla@example.com,-5.00,brl,2026-01-10T11:40:00Z
