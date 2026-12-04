@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from io import BytesIO
-
 import pandas as pd
 import plotly.express as px
 import streamlit as st
@@ -84,10 +82,7 @@ st.plotly_chart(
 )
 
 st.subheader("Menor preço na última coleta")
-best = (
-    latest.groupby("product", as_index=False)
-    .apply(lambda group: group.loc[group["price"].idxmin()], include_groups=False)
-)
+best = latest.loc[latest.groupby("product")["price"].idxmin()]
 best = best[["product", "market", "price"]].rename(
     columns={"product": "Produto", "market": "Mercado", "price": "Preço (R$)"}
 )
