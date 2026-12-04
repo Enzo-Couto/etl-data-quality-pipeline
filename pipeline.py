@@ -8,11 +8,16 @@ from pathlib import Path
 from typing import Iterable
 
 OUTPUT_FIELDS = ("transaction_id", "email", "amount", "currency", "created_at")
+REQUIRED_FIELDS = set(OUTPUT_FIELDS)
 
 
 def extract(source: Path) -> list[dict[str, str]]:
     with source.open(newline="", encoding="utf-8") as handle:
-        return list(csv.DictReader(handle))
+        reader = csv.DictReader(handle)
+        missing = REQUIRED_FIELDS - set(reader.fieldnames or [])
+        if missing:
+            raise ValueError(f"Missing required columns: {', '.join(sorted(missing))}")
+        return list(reader)
 
 
 def transform(rows: Iterable[dict[str, str]]) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
