@@ -8,11 +8,26 @@ import tempfile
 import threading
 import wave
 from datetime import datetime
+from urllib.parse import urlparse
 
 import streamlit as st
 from faster_whisper import WhisperModel
 
 SAMPLE_RATE = 16_000
+YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "www.youtube-nocookie.com"}
+
+
+def is_youtube_url(value: str) -> bool:
+    parsed = urlparse(value.strip())
+    return (
+        parsed.scheme == "https"
+        and parsed.hostname is not None
+        and parsed.hostname.lower() in YOUTUBE_HOSTS
+        and parsed.username is None
+        and parsed.password is None
+    )
+
+
 BLOCK_BYTES = SAMPLE_RATE * 2  # one second of mono, 16-bit PCM
 
 
@@ -32,7 +47,7 @@ def transcribe_live(
         messages.put(("status", "Conectando ao áudio do YouTube…"))
 
         downloader = subprocess.Popen(
-            ["yt-dlp", "--quiet", "--no-warnings", "-f", "bestaudio/best", "-o", "-", url],
+            ["yt-dlp", "--quiet", "--no-warnings", "--no-playlist", "-f", "bestaudio/best", "-o", "-", url],
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
         )
@@ -139,8 +154,8 @@ is_running = st.session_state.worker is not None and st.session_state.worker.is_
 start_col, stop_col = st.columns([1, 1])
 with start_col:
     if st.button("Iniciar transcrição", type="primary", disabled=is_running):
-        if not youtube_url.startswith(("https://www.youtube.com/", "https://youtu.be/")):
-            st.error("Informe uma URL válida do YouTube.")
+        if not is_youtube_url(youtube_url):
+            st.error("Use uma URL HTTPS de youtube.com, youtu.be ou youtube-nocookie.com.")
         elif not shutil.which("ffmpeg") or not shutil.which("yt-dlp"):
             st.error("Instale FFmpeg e yt-dlp e confirme que estão disponíveis no PATH.")
         else:
