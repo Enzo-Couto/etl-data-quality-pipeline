@@ -103,14 +103,6 @@ def transform(rows: Iterable[dict[str, str]]) -> tuple[list[dict[str, str]], lis
     return accepted, rejected
 
 
-def load(rows: Iterable[dict[str, str]], destination: Path, fields: tuple[str, ...]) -> None:
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    with destination.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fields)
-        writer.writeheader()
-        writer.writerows(rows)
-
-
 def run(source: Path, output_dir: Path) -> tuple[int, int]:
     output_dir.mkdir(parents=True, exist_ok=True)
     accepted_path = output_dir / "processed_transactions.csv"
