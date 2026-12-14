@@ -54,7 +54,7 @@ def send_to_dlq(producer: Producer, message: Any, error: str) -> None:
         "partition": message.partition(),
         "offset": message.offset(),
         "error": error,
-        "raw_value": message.value().decode("utf-8", errors="replace"),
+        "raw_value": (message.value() or b"").decode("utf-8", errors="replace"),
     }
     producer.produce(
         DLQ_TOPIC,
@@ -66,11 +66,19 @@ def send_to_dlq(producer: Producer, message: Any, error: str) -> None:
 
 
 def parse_event(message: Any) -> tuple[str, str, str, datetime, dict[str, Any]]:
-    event = json.loads(message.value())
+    raw_value = message.value()
+    if raw_value is None:
+        raise ValueError("message has no value")
+    event = json.loads(raw_value)
+    if not isinstance(event, dict):
+        raise ValueError("event must be a JSON object")
     event_id = str(event["event_id"])
     source = str(event["source"])
     event_type = str(event["event_type"])
-    occurred_at = datetime.fromisoformat(event["occurred_at"].replace("Z", "+00:00"))
+    raw_occurred_at = event["occurred_at"]
+    if not isinstance(raw_occurred_at, str):
+        raise ValueError("occurred_at must be an ISO 8601 string")
+    occurred_at = datetime.fromisoformat(raw_occurred_at.replace("Z", "+00:00"))
     payload = event["payload"]
     if not isinstance(payload, dict):
         raise ValueError("payload must be a JSON object")
