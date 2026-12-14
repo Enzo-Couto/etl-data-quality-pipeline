@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import argparse
 import csv
+import re
 import tempfile
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Iterable, Iterator
@@ -11,6 +13,16 @@ from typing import Iterable, Iterator
 OUTPUT_FIELDS = ("transaction_id", "email", "amount", "currency", "created_at")
 REQUIRED_FIELDS = set(OUTPUT_FIELDS)
 REJECTED_FIELDS = ("line_number", "reason", *OUTPUT_FIELDS)
+CURRENCY_PATTERN = re.compile(r"[A-Z]{3}")
+
+
+def _is_iso_timestamp(value: str) -> bool:
+    """Accept ISO 8601 timestamps, including a trailing "Z", on Python 3.10+."""
+    try:
+        datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return True
 
 
 def extract(source: Path) -> Iterator[dict[str, str]]:
@@ -26,21 +38,32 @@ def extract(source: Path) -> Iterator[dict[str, str]]:
 def iter_transform(
     rows: Iterable[dict[str, str]],
 ) -> Iterator[tuple[dict[str, str] | None, dict[str, str] | None]]:
-    """Yield each row as (accepted, rejected), with exactly one populated."""
+    """Yield each row as (accepted, rejected), with exactly one populated.
+
+    A transaction_id that was already accepted earlier in the input is rejected
+    as a duplicate so the same transaction is never loaded twice.
+    """
+    seen_ids: set[str] = set()
     for line_number, row in enumerate(rows, start=2):
         transaction_id = (row.get("transaction_id") or "").strip()
         email = (row.get("email") or "").strip().lower()
         created_at = (row.get("created_at") or "").strip()
-        currency = (row.get("currency") or "BRL").strip().upper()
+        currency = (row.get("currency") or "").strip().upper() or "BRL"
         raw_amount = (row.get("amount") or "").strip()
         errors: list[str] = []
 
         if not transaction_id:
             errors.append("missing_transaction_id")
+        elif transaction_id in seen_ids:
+            errors.append("duplicate_transaction_id")
         if "@" not in email:
             errors.append("invalid_email")
+        if not CURRENCY_PATTERN.fullmatch(currency):
+            errors.append("invalid_currency")
         if not created_at:
             errors.append("missing_created_at")
+        elif not _is_iso_timestamp(created_at):
+            errors.append("invalid_created_at")
 
         try:
             amount = Decimal(raw_amount)
@@ -58,6 +81,7 @@ def iter_transform(
             }
             continue
 
+        seen_ids.add(transaction_id)
         yield {
             "transaction_id": transaction_id,
             "email": email,
