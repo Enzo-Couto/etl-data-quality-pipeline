@@ -3,6 +3,8 @@ from __future__ import annotations
 import os
 import threading
 import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID, uuid4
@@ -20,8 +22,6 @@ PARTITIONS = int(os.getenv("KAFKA_PARTITIONS", "6"))
 
 PUBLISHED = Counter("ingestion_events_published_total", "Events acknowledged by Kafka")
 PUBLISH_SECONDS = Histogram("ingestion_publish_seconds", "Time spent publishing an event")
-app = FastAPI(title="Realtime Ingestion API", version="1.0.0")
-app.mount("/metrics", make_asgi_app())
 producer = Producer({
     "bootstrap.servers": BOOTSTRAP_SERVERS,
     "enable.idempotence": True,
@@ -59,9 +59,16 @@ def ensure_topics() -> None:
                 raise RuntimeError(f"Could not create Kafka topic {topic}: {exc}") from exc
 
 
-@app.on_event("startup")
-def startup() -> None:
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     ensure_topics()
+    yield
+    # Deliver anything still buffered before the process exits.
+    producer.flush(10)
+
+
+app = FastAPI(title="Realtime Ingestion API", version="1.0.0", lifespan=lifespan)
+app.mount("/metrics", make_asgi_app())
 
 
 @app.get("/health")
