@@ -15,7 +15,11 @@ st.caption("Compare preços registrados por produto e mercado. Os valores depend
 
 uploaded = st.sidebar.file_uploader("Carregue um CSV", type="csv")
 if uploaded:
-    raw = pd.read_csv(uploaded)
+    try:
+        raw = pd.read_csv(uploaded)
+    except (pd.errors.ParserError, pd.errors.EmptyDataError, UnicodeDecodeError):
+        st.error("Não foi possível ler o arquivo. Envie um CSV em UTF-8 separado por vírgulas.")
+        st.stop()
 else:
     raw = pd.read_csv(SAMPLE_CSV)
     st.sidebar.info("Exibindo dados de demonstração.")
