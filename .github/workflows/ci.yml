@@ -22,5 +22,7 @@ jobs:
         run: python -m compileall -q .
       - name: Run unit tests
         run: python -m unittest -v
+      - name: Run data center simulator tests
+        run: python -m unittest discover -v -s data-center-simulator -t data-center-simulator
       - name: Run ETL pipeline on the sample data
         run: python pipeline.py --input data/sample_transactions.csv --output-dir output

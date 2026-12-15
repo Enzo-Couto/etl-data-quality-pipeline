@@ -22,3 +22,12 @@ streamlit run app.py
 - Comparação da configuração atual com um cenário alternativo de quantidade de servidores e utilização.
 
 Os valores são estimativas lineares para exploração. Configure-os com medições e tarifas locais antes de usar em decisões operacionais; o resultado não substitui um estudo de engenharia.
+
+## Testes
+
+Os cálculos ficam em `simulator.py`, separados da interface, e podem ser testados sem instalar o Streamlit:
+
+```bash
+cd data-center-simulator
+python -m unittest
+```
