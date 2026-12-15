@@ -26,3 +26,12 @@ jobs:
         run: python -m unittest discover -v -s data-center-simulator -t data-center-simulator
       - name: Run ETL pipeline on the sample data
         run: python pipeline.py --input data/sample_transactions.csv --output-dir output
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the ingestion platform image
+        run: docker build -t realtime-ingestion-platform realtime-ingestion-platform
+      - name: Check that the container does not run as root
+        run: test "$(docker run --rm realtime-ingestion-platform id -u)" = "10001"
