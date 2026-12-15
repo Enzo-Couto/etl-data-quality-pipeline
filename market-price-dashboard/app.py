@@ -74,7 +74,7 @@ fig = px.bar(
     barmode="group",
     labels={"product": "Produto"},
 )
-st.plotly_chart(fig, use_container_width=True)
+st.plotly_chart(fig, width="stretch")
 
 st.subheader("Histórico de preços")
 history = (
@@ -85,7 +85,7 @@ history = (
 st.plotly_chart(
     px.line(history, x="date", y="Preço (R$)", color="market", facet_col="product",
             facet_col_wrap=2, markers=True),
-    use_container_width=True,
+    width="stretch",
 )
 
 st.subheader("Menor preço na última coleta")
@@ -93,7 +93,7 @@ best = latest.loc[latest.groupby("product")["price"].idxmin()]
 best = best[["product", "market", "price"]].rename(
     columns={"product": "Produto", "market": "Mercado", "price": "Preço (R$)"}
 )
-st.dataframe(best, hide_index=True, use_container_width=True)
+st.dataframe(best, hide_index=True, width="stretch")
 
 csv_bytes = filtered.to_csv(index=False).encode("utf-8")
 st.download_button("Baixar dados filtrados", data=csv_bytes, file_name="precos_filtrados.csv",

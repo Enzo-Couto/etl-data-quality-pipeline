@@ -79,7 +79,7 @@ with left:
         "Potência (kW)": [current["it_kw"], current["facility_kw"] - current["it_kw"]],
     })
     st.plotly_chart(px.pie(power, names="Componente", values="Potência (kW)", hole=0.45),
-                    use_container_width=True)
+                    width="stretch")
 with right:
     st.subheader("Indicadores ambientais")
     st.metric("Emissões mensais estimadas", f"{current['monthly_co2']:,.0f} kg CO₂")
@@ -100,8 +100,8 @@ comparison = pd.DataFrame([
      "Custo mensal (R$)": alternative["monthly_cost"], "Uso da capacidade (%)": alternative["capacity_used"]},
 ])
 st.plotly_chart(px.bar(comparison, x="Cenário", y="Potência total (kW)", color="Cenário"),
-                use_container_width=True)
-st.dataframe(comparison, hide_index=True, use_container_width=True)
+                width="stretch")
+st.dataframe(comparison, hide_index=True, width="stretch")
 st.caption(
     f"Premissas: {HOURS_PER_MONTH} horas por mês; consumo linear entre potência ociosa e máxima. "
     "O modelo não substitui medições de infraestrutura nem estudo de engenharia."
