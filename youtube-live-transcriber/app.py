@@ -1,15 +1,13 @@
 from __future__ import annotations
 
-import io
 import queue
 import shutil
 import subprocess
-import tempfile
 import threading
-import wave
 from datetime import datetime
 from urllib.parse import urlparse
 
+import numpy as np
 import streamlit as st
 from faster_whisper import WhisperModel
 
@@ -29,6 +27,11 @@ def is_youtube_url(value: str) -> bool:
 
 
 BLOCK_BYTES = SAMPLE_RATE * 2  # one second of mono, 16-bit PCM
+
+
+def pcm_to_float32(audio: bytes) -> np.ndarray:
+    """Convert 16-bit little-endian PCM into the float32 samples Whisper expects."""
+    return np.frombuffer(audio, dtype="<i2").astype(np.float32) / 32768.0
 
 
 def transcribe_live(
@@ -79,29 +82,19 @@ def transcribe_live(
             if len(segment) < target_bytes:
                 continue
 
-            audio = bytes(segment)
+            audio = pcm_to_float32(bytes(segment))
             segment.clear()
-            wav_buffer = io.BytesIO()
-            with wave.open(wav_buffer, "wb") as wav_file:
-                wav_file.setnchannels(1)
-                wav_file.setsampwidth(2)
-                wav_file.setframerate(SAMPLE_RATE)
-                wav_file.writeframes(audio)
-
-            with tempfile.NamedTemporaryFile(suffix=".wav") as audio_file:
-                audio_file.write(wav_buffer.getvalue())
-                audio_file.flush()
-                segments, _ = model.transcribe(
-                    audio_file.name,
-                    language=language,
-                    vad_filter=True,
-                    beam_size=1,
-                )
-                for part in segments:
-                    text = part.text.strip()
-                    if text:
-                        timestamp = datetime.now().strftime("%H:%M:%S")
-                        messages.put(("line", f"[{timestamp}] {text}"))
+            segments, _ = model.transcribe(
+                audio,
+                language=language,
+                vad_filter=True,
+                beam_size=1,
+            )
+            for part in segments:
+                text = part.text.strip()
+                if text:
+                    timestamp = datetime.now().strftime("%H:%M:%S")
+                    messages.put(("line", f"[{timestamp}] {text}"))
 
         messages.put(("status", "Transcrição interrompida."))
     except FileNotFoundError as exc:
