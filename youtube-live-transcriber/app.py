@@ -27,6 +27,7 @@ def is_youtube_url(value: str) -> bool:
 
 
 BLOCK_BYTES = SAMPLE_RATE * 2  # one second of mono, 16-bit PCM
+MIN_TAIL_BYTES = BLOCK_BYTES // 2  # ignore trailing fragments shorter than half a second
 
 
 def pcm_to_float32(audio: bytes) -> np.ndarray:
@@ -72,16 +73,7 @@ def transcribe_live(
         segment = bytearray()
         target_bytes = chunk_seconds * SAMPLE_RATE * 2
 
-        while not stop_event.is_set():
-            block = decoder.stdout.read(BLOCK_BYTES)
-            if not block:
-                if downloader.poll() is not None:
-                    raise RuntimeError("A transmissão terminou ou o YouTube encerrou o fluxo.")
-                continue
-            segment.extend(block)
-            if len(segment) < target_bytes:
-                continue
-
+        def transcribe_segment() -> None:
             audio = pcm_to_float32(bytes(segment))
             segment.clear()
             segments, _ = model.transcribe(
@@ -96,7 +88,25 @@ def transcribe_live(
                     timestamp = datetime.now().strftime("%H:%M:%S")
                     messages.put(("line", f"[{timestamp}] {text}"))
 
-        messages.put(("status", "Transcrição interrompida."))
+        while not stop_event.is_set():
+            # read() blocks until data arrives; an empty result means FFmpeg closed its output.
+            block = decoder.stdout.read(BLOCK_BYTES)
+            if not block:
+                break
+            segment.extend(block)
+            if len(segment) >= target_bytes:
+                transcribe_segment()
+
+        if stop_event.is_set():
+            messages.put(("status", "Transcrição interrompida."))
+            return
+
+        # Transcribe the tail of the audio instead of discarding the last partial block.
+        if len(segment) >= MIN_TAIL_BYTES:
+            transcribe_segment()
+        if downloader.wait() != 0 or decoder.wait() != 0:
+            raise RuntimeError("O YouTube encerrou o fluxo ou o áudio não pôde ser decodificado.")
+        messages.put(("status", "Fim do áudio: transcrição concluída."))
     except FileNotFoundError as exc:
         missing = exc.filename or "executável"
         messages.put(("error", f"Não encontrei {missing}. Instale FFmpeg e yt-dlp e tente novamente."))
