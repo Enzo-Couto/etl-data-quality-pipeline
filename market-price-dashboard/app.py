@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pandas as pd
 import plotly.express as px
 import streamlit as st
 
 REQUIRED_COLUMNS = {"date", "market", "product", "price"}
+SAMPLE_CSV = Path(__file__).resolve().parent / "data" / "precos_exemplo.csv"
 
 st.set_page_config(page_title="Preço no Mercado", page_icon="🛒", layout="wide")
 st.title("🛒 Preço no Mercado")
@@ -14,7 +17,7 @@ uploaded = st.sidebar.file_uploader("Carregue um CSV", type="csv")
 if uploaded:
     raw = pd.read_csv(uploaded)
 else:
-    raw = pd.read_csv("data/precos_exemplo.csv")
+    raw = pd.read_csv(SAMPLE_CSV)
     st.sidebar.info("Exibindo dados de demonstração.")
 
 missing = REQUIRED_COLUMNS - set(raw.columns)
