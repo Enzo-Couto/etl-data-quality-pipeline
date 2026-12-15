@@ -136,6 +136,8 @@ if "stop_event" not in st.session_state:
     st.session_state.stop_event = None
 if "worker" not in st.session_state:
     st.session_state.worker = None
+if "error" not in st.session_state:
+    st.session_state.error = None
 
 with st.sidebar:
     st.header("Configuração")
@@ -163,6 +165,9 @@ with start_col:
             st.error("Instale FFmpeg e yt-dlp e confirme que estão disponíveis no PATH.")
         else:
             st.session_state.transcript = []
+            st.session_state.error = None
+            # A fresh queue keeps late messages from a previous run out of this transcript.
+            st.session_state.messages = queue.Queue()
             st.session_state.stop_event = threading.Event()
             st.session_state.worker = threading.Thread(
                 target=transcribe_live,
@@ -194,8 +199,10 @@ def live_transcript() -> None:
             st.session_state.status = value
         elif kind == "error":
             st.session_state.status = "Erro"
-            st.error(value)
+            st.session_state.error = value
 
+    if st.session_state.error:
+        st.error(st.session_state.error)
     st.info(st.session_state.status)
     if st.session_state.transcript:
         st.markdown("\n\n".join(f"> {line}" for line in st.session_state.transcript[-100:]))
