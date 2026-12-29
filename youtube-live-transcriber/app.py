@@ -1,15 +1,13 @@
 from __future__ import annotations
 
-import io
 import queue
 import shutil
 import subprocess
-import tempfile
 import threading
-import wave
 from datetime import datetime
 from urllib.parse import urlparse
 
+import numpy as np
 import streamlit as st
 from faster_whisper import WhisperModel
 
@@ -29,6 +27,12 @@ def is_youtube_url(value: str) -> bool:
 
 
 BLOCK_BYTES = SAMPLE_RATE * 2  # one second of mono, 16-bit PCM
+MIN_TAIL_BYTES = BLOCK_BYTES // 2  # ignore trailing fragments shorter than half a second
+
+
+def pcm_to_float32(audio: bytes) -> np.ndarray:
+    """Convert 16-bit little-endian PCM into the float32 samples Whisper expects."""
+    return np.frombuffer(audio, dtype="<i2").astype(np.float32) / 32768.0
 
 
 def transcribe_live(
@@ -69,41 +73,40 @@ def transcribe_live(
         segment = bytearray()
         target_bytes = chunk_seconds * SAMPLE_RATE * 2
 
+        def transcribe_segment() -> None:
+            audio = pcm_to_float32(bytes(segment))
+            segment.clear()
+            segments, _ = model.transcribe(
+                audio,
+                language=language,
+                vad_filter=True,
+                beam_size=1,
+            )
+            for part in segments:
+                text = part.text.strip()
+                if text:
+                    timestamp = datetime.now().strftime("%H:%M:%S")
+                    messages.put(("line", f"[{timestamp}] {text}"))
+
         while not stop_event.is_set():
+            # read() blocks until data arrives; an empty result means FFmpeg closed its output.
             block = decoder.stdout.read(BLOCK_BYTES)
             if not block:
-                if downloader.poll() is not None:
-                    raise RuntimeError("A transmissão terminou ou o YouTube encerrou o fluxo.")
-                continue
+                break
             segment.extend(block)
-            if len(segment) < target_bytes:
-                continue
+            if len(segment) >= target_bytes:
+                transcribe_segment()
 
-            audio = bytes(segment)
-            segment.clear()
-            wav_buffer = io.BytesIO()
-            with wave.open(wav_buffer, "wb") as wav_file:
-                wav_file.setnchannels(1)
-                wav_file.setsampwidth(2)
-                wav_file.setframerate(SAMPLE_RATE)
-                wav_file.writeframes(audio)
+        if stop_event.is_set():
+            messages.put(("status", "Transcrição interrompida."))
+            return
 
-            with tempfile.NamedTemporaryFile(suffix=".wav") as audio_file:
-                audio_file.write(wav_buffer.getvalue())
-                audio_file.flush()
-                segments, _ = model.transcribe(
-                    audio_file.name,
-                    language=language,
-                    vad_filter=True,
-                    beam_size=1,
-                )
-                for part in segments:
-                    text = part.text.strip()
-                    if text:
-                        timestamp = datetime.now().strftime("%H:%M:%S")
-                        messages.put(("line", f"[{timestamp}] {text}"))
-
-        messages.put(("status", "Transcrição interrompida."))
+        # Transcribe the tail of the audio instead of discarding the last partial block.
+        if len(segment) >= MIN_TAIL_BYTES:
+            transcribe_segment()
+        if downloader.wait() != 0 or decoder.wait() != 0:
+            raise RuntimeError("O YouTube encerrou o fluxo ou o áudio não pôde ser decodificado.")
+        messages.put(("status", "Fim do áudio: transcrição concluída."))
     except FileNotFoundError as exc:
         missing = exc.filename or "executável"
         messages.put(("error", f"Não encontrei {missing}. Instale FFmpeg e yt-dlp e tente novamente."))
@@ -133,6 +136,8 @@ if "stop_event" not in st.session_state:
     st.session_state.stop_event = None
 if "worker" not in st.session_state:
     st.session_state.worker = None
+if "error" not in st.session_state:
+    st.session_state.error = None
 
 with st.sidebar:
     st.header("Configuração")
@@ -160,6 +165,9 @@ with start_col:
             st.error("Instale FFmpeg e yt-dlp e confirme que estão disponíveis no PATH.")
         else:
             st.session_state.transcript = []
+            st.session_state.error = None
+            # A fresh queue keeps late messages from a previous run out of this transcript.
+            st.session_state.messages = queue.Queue()
             st.session_state.stop_event = threading.Event()
             st.session_state.worker = threading.Thread(
                 target=transcribe_live,
@@ -191,8 +199,10 @@ def live_transcript() -> None:
             st.session_state.status = value
         elif kind == "error":
             st.session_state.status = "Erro"
-            st.error(value)
+            st.session_state.error = value
 
+    if st.session_state.error:
+        st.error(st.session_state.error)
     st.info(st.session_state.status)
     if st.session_state.transcript:
         st.markdown("\n\n".join(f"> {line}" for line in st.session_state.transcript[-100:]))

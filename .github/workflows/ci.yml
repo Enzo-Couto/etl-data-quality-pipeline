@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Check syntax of every project
+        run: python -m compileall -q .
+      - name: Run unit tests
+        run: python -m unittest -v
+      - name: Run data center simulator tests
+        run: python -m unittest discover -v -s data-center-simulator -t data-center-simulator
+      - name: Run ETL pipeline on the sample data
+        run: python pipeline.py --input data/sample_transactions.csv --output-dir output
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the ingestion platform image
+        run: docker build -t realtime-ingestion-platform realtime-ingestion-platform
+      - name: Check that the container does not run as root
+        run: test "$(docker run --rm realtime-ingestion-platform id -u)" = "10001"

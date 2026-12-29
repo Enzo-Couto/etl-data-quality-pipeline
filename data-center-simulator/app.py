@@ -4,32 +4,7 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-HOURS_PER_MONTH = 730
-
-
-def estimate(
-    servers: int,
-    utilization: float,
-    idle_watts: float,
-    peak_watts: float,
-    pue: float,
-    energy_price: float,
-    capacity_kw: float,
-    carbon_kg_kwh: float,
-) -> dict[str, float]:
-    it_kw = servers * (idle_watts + utilization / 100 * (peak_watts - idle_watts)) / 1000
-    facility_kw = it_kw * pue
-    monthly_kwh = facility_kw * HOURS_PER_MONTH
-    return {
-        "it_kw": it_kw,
-        "facility_kw": facility_kw,
-        "monthly_kwh": monthly_kwh,
-        "monthly_cost": monthly_kwh * energy_price,
-        "monthly_co2": monthly_kwh * carbon_kg_kwh,
-        "capacity_used": facility_kw / capacity_kw * 100 if capacity_kw else 0,
-        "headroom_kw": capacity_kw - facility_kw,
-    }
-
+from simulator import HOURS_PER_MONTH, estimate
 
 st.set_page_config(page_title="Data Center Simulator", page_icon="🖥️", layout="wide")
 st.title("🖥️ Data Center Simulator")
@@ -79,7 +54,7 @@ with left:
         "Potência (kW)": [current["it_kw"], current["facility_kw"] - current["it_kw"]],
     })
     st.plotly_chart(px.pie(power, names="Componente", values="Potência (kW)", hole=0.45),
-                    use_container_width=True)
+                    width="stretch")
 with right:
     st.subheader("Indicadores ambientais")
     st.metric("Emissões mensais estimadas", f"{current['monthly_co2']:,.0f} kg CO₂")
@@ -100,8 +75,8 @@ comparison = pd.DataFrame([
      "Custo mensal (R$)": alternative["monthly_cost"], "Uso da capacidade (%)": alternative["capacity_used"]},
 ])
 st.plotly_chart(px.bar(comparison, x="Cenário", y="Potência total (kW)", color="Cenário"),
-                use_container_width=True)
-st.dataframe(comparison, hide_index=True, use_container_width=True)
+                width="stretch")
+st.dataframe(comparison, hide_index=True, width="stretch")
 st.caption(
     f"Premissas: {HOURS_PER_MONTH} horas por mês; consumo linear entre potência ociosa e máxima. "
     "O modelo não substitui medições de infraestrutura nem estudo de engenharia."

@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pandas as pd
 import plotly.express as px
 import streamlit as st
 
 REQUIRED_COLUMNS = {"date", "market", "product", "price"}
+SAMPLE_CSV = Path(__file__).resolve().parent / "data" / "precos_exemplo.csv"
 
 st.set_page_config(page_title="Preço no Mercado", page_icon="🛒", layout="wide")
 st.title("🛒 Preço no Mercado")
@@ -12,9 +15,13 @@ st.caption("Compare preços registrados por produto e mercado. Os valores depend
 
 uploaded = st.sidebar.file_uploader("Carregue um CSV", type="csv")
 if uploaded:
-    raw = pd.read_csv(uploaded)
+    try:
+        raw = pd.read_csv(uploaded)
+    except (pd.errors.ParserError, pd.errors.EmptyDataError, UnicodeDecodeError):
+        st.error("Não foi possível ler o arquivo. Envie um CSV em UTF-8 separado por vírgulas.")
+        st.stop()
 else:
-    raw = pd.read_csv("data/precos_exemplo.csv")
+    raw = pd.read_csv(SAMPLE_CSV)
     st.sidebar.info("Exibindo dados de demonstração.")
 
 missing = REQUIRED_COLUMNS - set(raw.columns)
@@ -67,7 +74,7 @@ fig = px.bar(
     barmode="group",
     labels={"product": "Produto"},
 )
-st.plotly_chart(fig, use_container_width=True)
+st.plotly_chart(fig, width="stretch")
 
 st.subheader("Histórico de preços")
 history = (
@@ -78,7 +85,7 @@ history = (
 st.plotly_chart(
     px.line(history, x="date", y="Preço (R$)", color="market", facet_col="product",
             facet_col_wrap=2, markers=True),
-    use_container_width=True,
+    width="stretch",
 )
 
 st.subheader("Menor preço na última coleta")
@@ -86,7 +93,7 @@ best = latest.loc[latest.groupby("product")["price"].idxmin()]
 best = best[["product", "market", "price"]].rename(
     columns={"product": "Produto", "market": "Mercado", "price": "Preço (R$)"}
 )
-st.dataframe(best, hide_index=True, use_container_width=True)
+st.dataframe(best, hide_index=True, width="stretch")
 
 csv_bytes = filtered.to_csv(index=False).encode("utf-8")
 st.download_button("Baixar dados filtrados", data=csv_bytes, file_name="precos_filtrados.csv",
